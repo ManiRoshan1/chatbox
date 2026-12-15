@@ -9,13 +9,15 @@ function Chat({ user, token, logout }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [socket] = useState(() =>
-    io("http://localhost:5000", {
+    io("https://chatbox-b45m.onrender.com", {
+      transports: ["websocket"]
+    }, {
       auth: { token }
     })
   );
   // Load users
   useEffect(() => {
-    axios.get("http://localhost:5000/api/users", {
+    axios.get("https://chatbox-b45m.onrender.com/api/users", {
       headers: {
         Authorization: `Bearer ${token}`
       }
@@ -29,7 +31,7 @@ function Chat({ user, token, logout }) {
     if (!selected) return;
     setMessages([]);
     axios.get(
-      `http://localhost:5000/api/messages/${selected._id}`,
+      `https://chatbox-b45m.onrender.com/api/messages/${selected._id}`,
       {
         headers: {
           Authorization: `Bearer ${token}`
