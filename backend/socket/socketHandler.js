@@ -1,3 +1,4 @@
+
 const Message = require("../models/Message");
 //const Message = require(".../models/Message");
 const User = require("../models/User");
@@ -15,13 +16,27 @@ function socketHandler(io) {
     await User.findByIdAndUpdate(userId, { isOnline: true });
     io.emit("userOnline", { userId });
     // JOIN GROUP
-    socket.on("joinRoom", async (roomId) => {
-      const group = await Group.findOne({ _id: roomId, members: userId });
-      if (!group) {
-        return socket.emit("errorMessage", "Group not found");
+    socket.on("joinRoom", async (data) => {
+      try{
+        console.log("Received joinRoom data:",data);
+        const roomId = typeof data === "object" && data !== null ? data.roomId : data;
+        console.log("Received roomId:",roomId);
+
+        if (!roomId) {
+          return socket.emit("errorMessage", "Group ID required");
+        }
+
+        const group = await Group.findOne({ _id: roomId, members: userId });
+        if (!group) {
+          return socket.emit("errorMessage", "Group not found");
+        }
+        socket.join(group._id.toString());
+        socket.emit("joinedRoom", group._id.toString());
+        console.log("Joined group:",group._id);
+      }catch(error){
+        console.log("Join Room Error:",error.message);
+        socket.emit("errorMessage",error.message);
       }
-      socket.join(roomId);
-      socket.emit("joinedRoom", roomId);
     });
     // SEND MESSAGE
     socket.on("sendMessage", async (data) => {
@@ -41,22 +56,30 @@ function socketHandler(io) {
         }
         // group chat
         else if (chatType === "group") {
-          const group = await Group.findOne({ _id: roomId, members: userId });
-          if (!group) return;
-          messageData.groupId = roomId;
-          socket.join(roomId);
+          const groupId = typeof roomId === "object" && roomId !== null ? roomId.roomId : roomId;
+          if (!groupId) {
+            return socket.emit("errorMessage", "Group ID required");
+          }
+          const group = await Group.findOne({ _id: groupId, members: userId });
+          if (!group) {
+            return socket.emit("errorMessage", "Group not found or not a member");
+          }
+          messageData.groupId = group._id;
+          socket.join(group._id.toString());
         } else {
           return;
         }
         const message = await Message.create(messageData);
+        console.log("Message saved:",message._id,message.chatType);
         if (chatType === "private") {
           io.to(receiverId).emit("receiveMessage", message);
           socket.emit("receiveMessage", message);
         } else {
-          io.to(roomId).emit("receiveMessage", message);
+          io.to(messageData.groupId.toString()).emit("receiveMessage", message);
         }
       } catch (error) {
         console.log("Message Error:", error.message);
+        socket.emit("errorMessage",error.message);
       }
     });
     // MESSAGE DELIVERED
