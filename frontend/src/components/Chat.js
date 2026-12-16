@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { io } from "socket.io-client";
@@ -8,19 +9,17 @@ function Chat({ user, token, logout }) {
   const [selected, setSelected] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
+  // Socket connection
   const [socket] = useState(() =>
     io("https://chatbox-b45m.onrender.com", {
-      transports: ["websocket"]
-    }, {
+      transports: ["websocket"],
       auth: { token }
     })
   );
   // Load users
   useEffect(() => {
     axios.get("https://chatbox-b45m.onrender.com/api/users", {
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
+      headers: { Authorization: `Bearer ${token}` }
     })
     .then(res => setUsers(res.data))
     .catch(err => console.log(err));
@@ -28,57 +27,40 @@ function Chat({ user, token, logout }) {
   }, [token, socket]);
   // Load chat history
   useEffect(() => {
-    if (!selected) return;
+    if (!selected) {
+      setMessages([]);
+      return;
+    }
     setMessages([]);
-    axios.get(
-      `https://chatbox-b45m.onrender.com/api/messages/${selected._id}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      }
-    )
+    axios.get(`https://chatbox-b45m.onrender.com/api/messages/${selected._id}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
     .then(res => setMessages(res.data))
     .catch(err => console.log(err));
   }, [selected, token]);
   // Receive messages
   useEffect(() => {
     function receiveMessage(message) {
-      const senderId =
-        message.senderId?._id || message.senderId;
-      const receiverId =
-        message.receiverId?._id || message.receiverId;
-      if (
-        String(senderId) === String(selected?._id) ||
-        String(receiverId) === String(selected?._id)
-      ) {
-        setMessages(old => [...old, message]);
+      const senderId = message.senderId?._id || message.senderId;
+      const receiverId = message.receiverId?._id || message.receiverId;
+      if (String(senderId) === String(selected?._id) || String(receiverId) === String(selected?._id)) {
+        setMessages(old => {
+          const alreadyExists = old.some(msg => String(msg._id) === String(message._id));
+          if (alreadyExists) return old;
+          return [...old, message];
+        });
       }
     }
     socket.on("receiveMessage", receiveMessage);
-    return () => {
-      socket.off("receiveMessage", receiveMessage);
-    };
+    return () => socket.off("receiveMessage", receiveMessage);
   }, [socket, selected]);
   // Online and offline status
   useEffect(() => {
     function updateOnline(userId) {
-      setUsers(old =>
-        old.map(u =>
-          String(u._id) === String(userId)
-            ? { ...u, isOnline: true }
-            : u
-        )
-      );
+      setUsers(old => old.map(u => String(u._id) === String(userId) ? { ...u, isOnline: true } : u));
     }
     function updateOffline(userId) {
-      setUsers(old =>
-        old.map(u =>
-          String(u._id) === String(userId)
-            ? { ...u, isOnline: false }
-            : u
-        )
-      );
+      setUsers(old => old.map(u => String(u._id) === String(userId) ? { ...u, isOnline: false } : u));
     }
     socket.on("userOnline", updateOnline);
     socket.on("userOffline", updateOffline);
@@ -111,18 +93,10 @@ function Chat({ user, token, logout }) {
         />
       </div>
       <div className="chat-area">
-        <h2>
-          {selected
-            ? selected.username
-            : "Select a user to chat"}
-        </h2>
+        <h2>{selected ? selected.username : "Select a user to chat"}</h2>
         <div className="messages">
           {messages.map((msg, index) => (
-            <Message
-              key={msg._id || index}
-              message={msg}
-              userId={user.id}
-            />
+            <Message key={msg._id || index} message={msg} userId={user.id} />
           ))}
         </div>
         {selected && (
