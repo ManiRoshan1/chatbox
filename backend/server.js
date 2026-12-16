@@ -144,18 +144,22 @@ app.get("/api/messages/:userId",auth,async(req,res)=>{
 });
 // Group Message History
 app.get("/api/messages/group/:roomId",auth,async(req,res)=>{
-  const group=await Group.findOne({
-    _id:req.params.roomId,
-    members:req.userId
-  });
-  if(!group){
-    return res.status(403).json({message:"Not a group member"});
+  try{
+    const group=await Group.findOne({
+      _id:req.params.roomId,
+      members:req.userId
+    });
+    if(!group){
+      return res.status(403).json({message:"Not a group member"});
+    }
+    const messages=await Message.find({
+      chatType:"group",
+      groupId:group._id
+    }).sort({createdAt:1});
+    res.json(messages);
+  }catch(error){
+    res.status(500).json({message:error.message});
   }
-  const messages=await Message.find({
-    chatType:"group",
-    groupId:req.params.roomId
-  }).sort({createdAt:1});
-  res.json(messages);
 });
 // Socket.io Setup
 const io=new Server(server,{
