@@ -9,7 +9,6 @@ function Chat({ user, token, logout }) {
   const [selected, setSelected] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
-  // Socket connection
   const [socket] = useState(() =>
     io("https://chatbox-b45m.onrender.com", {
       transports: ["websocket"],
@@ -22,7 +21,7 @@ function Chat({ user, token, logout }) {
       headers: { Authorization: `Bearer ${token}` }
     })
     .then(res => setUsers(res.data))
-    .catch(err => console.log(err));
+    .catch(err => console.log("Users Error:", err.response?.data || err.message));
     return () => socket.disconnect();
   }, [token, socket]);
   // Load chat history
@@ -31,19 +30,28 @@ function Chat({ user, token, logout }) {
       setMessages([]);
       return;
     }
+    let active = true;
     setMessages([]);
     axios.get(`https://chatbox-b45m.onrender.com/api/messages/${selected._id}`, {
       headers: { Authorization: `Bearer ${token}` }
     })
-    .then(res => setMessages(res.data))
-    .catch(err => console.log(err));
+    .then(res => {
+      if (active) setMessages(res.data);
+    })
+    .catch(err => console.log("History Error:", err.response?.data || err.message));
+    return () => {
+      active = false;
+    };
   }, [selected, token]);
   // Receive messages
   useEffect(() => {
     function receiveMessage(message) {
       const senderId = message.senderId?._id || message.senderId;
       const receiverId = message.receiverId?._id || message.receiverId;
-      if (String(senderId) === String(selected?._id) || String(receiverId) === String(selected?._id)) {
+      const isCurrentChat =
+        (String(senderId) === String(user.id) && String(receiverId) === String(selected?._id)) ||
+        (String(senderId) === String(selected?._id) && String(receiverId) === String(user.id));
+      if (isCurrentChat) {
         setMessages(old => {
           const alreadyExists = old.some(msg => String(msg._id) === String(message._id));
           if (alreadyExists) return old;
@@ -53,13 +61,15 @@ function Chat({ user, token, logout }) {
     }
     socket.on("receiveMessage", receiveMessage);
     return () => socket.off("receiveMessage", receiveMessage);
-  }, [socket, selected]);
+  }, [socket, selected, user.id]);
   // Online and offline status
   useEffect(() => {
-    function updateOnline(userId) {
+    function updateOnline(data) {
+      const userId = data.userId || data;
       setUsers(old => old.map(u => String(u._id) === String(userId) ? { ...u, isOnline: true } : u));
     }
-    function updateOffline(userId) {
+    function updateOffline(data) {
+      const userId = data.userId || data;
       setUsers(old => old.map(u => String(u._id) === String(userId) ? { ...u, isOnline: false } : u));
     }
     socket.on("userOnline", updateOnline);
