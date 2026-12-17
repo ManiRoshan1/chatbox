@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import axios from "axios";
 import { io } from "socket.io-client";
 import ChatList from "./ChatList";
@@ -16,6 +16,9 @@ function Chat({ user, token, logout }) {
 
   const [groupName, setGroupName] = useState("");
   const [memberIds, setMemberIds] = useState([]);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [typingUsers, setTypingUsers] = useState([]);
+  const typingTimer = useRef(null);
 
   const [socket] = useState(() =>
     io(API, {
@@ -40,6 +43,11 @@ function Chat({ user, token, logout }) {
 
     return () => socket.disconnect();
   }, [token, socket]);
+
+  // Clear typing indicator when changing conversations
+useEffect(() => {
+  setTypingUsers([]);
+}, [selected?.type, selected?._id]);
 
   // Load selected chat history
   useEffect(() => {
@@ -145,6 +153,52 @@ function Chat({ user, token, logout }) {
       socket.off("userOffline", updateOffline);
     };
   }, [socket]);
+  // Typing indicator events
+useEffect(() => {
+  function handleUserTyping(data) {
+    const belongsToChat =
+      selected?.type === "private"
+        ? data.chatType === "private" &&
+          String(data.userId) === String(selected._id)
+        : selected?.type === "group" &&
+          data.chatType === "group" &&
+          String(data.roomId) === String(selected._id);
+
+    if (belongsToChat) {
+      setTypingUsers(old => {
+        const alreadyTyping = old.some(
+          item => String(item.userId) === String(data.userId)
+        );
+
+        if (alreadyTyping) return old;
+
+        return [
+          ...old,
+          {
+            userId: data.userId,
+            username: data.username
+          }
+        ];
+      });
+    }
+  }
+
+  function handleUserStoppedTyping(data) {
+    setTypingUsers(old =>
+      old.filter(
+        item => String(item.userId) !== String(data.userId)
+      )
+    );
+  }
+
+  socket.on("userTyping", handleUserTyping);
+  socket.on("userStoppedTyping", handleUserStoppedTyping);
+
+  return () => {
+    socket.off("userTyping", handleUserTyping);
+    socket.off("userStoppedTyping", handleUserStoppedTyping);
+  };
+}, [socket, selected]);
 
   // Socket errors
   useEffect(() => {
@@ -158,10 +212,60 @@ function Chat({ user, token, logout }) {
   }, [socket]);
 
   // Send private or group message
+  function stopTyping() {
+  clearTimeout(typingTimer.current);
+
+  if (!selected) return;
+
+  const payload =
+    selected.type === "private"
+      ? {
+          chatType: "private",
+          receiverId: selected._id
+        }
+      : {
+          chatType: "group",
+          roomId: selected._id
+        };
+
+  socket.emit("stopTyping", payload);
+}
+
+function handleTyping(value) {
+  setText(value);
+
+  if (!selected || !value.trim()) {
+    stopTyping();
+    return;
+  }
+
+  const payload =
+    selected.type === "private"
+      ? {
+          chatType: "private",
+          receiverId: selected._id,
+          username: user.username
+        }
+      : {
+          chatType: "group",
+          roomId: selected._id,
+          username: user.username
+        };
+
+  socket.emit("typing", payload);
+
+  clearTimeout(typingTimer.current);
+
+  typingTimer.current = setTimeout(() => {
+    stopTyping();
+  }, 1200);
+}
   function sendMessage(e) {
     e.preventDefault();
 
     if (!text.trim() || !selected) return;
+    stopTyping();
+
 
     if (selected.type === "private") {
       socket.emit("sendMessage", {
@@ -227,86 +331,270 @@ function Chat({ user, token, logout }) {
     );
   }
 
-  return (
-    <div className="chat-container">
-      <div className="sidebar">
-        <h2>CHAT BOX</h2>
-        <p>WELCOME, {user.username}</p>
-        <button onClick={logout}>Logout</button>
+  
+return (
+  <div className="messenger-layout">
 
-        <ChatList
-          users={users}
-          groups={groups}
-          selectUser={setSelected}
-          selectGroup={setSelected}
-          selected={selected}
-          currentUser={user.id}
-        />
+    {/* LEFT NAVIGATION */}
+    <aside className="messenger-sidebar">
+      <div className="messenger-brand">
+        <div className="messenger-brand-icon">C</div>
+        <span>chatbox</span>
+      </div>
 
-        <hr />
+      
+<div className="profile-menu-container">
+  <button
+    className="sidebar-profile"
+    onClick={() => setProfileOpen(!profileOpen)}
+    type="button"
+  >
+    <div className="profile-avatar">
+      {user.username.charAt(0).toUpperCase()}
+    </div>
 
-        <h3>Create Group</h3>
+    <div className="profile-info">
+      <strong>{user.username}</strong>
+      <small>Active account</small>
+    </div>
 
-        <form onSubmit={createGroup}>
+    <span className="profile-arrow">
+      {profileOpen ? "⌃" : "⌄"}
+    </span>
+  </button>
+
+  {profileOpen && (
+    <div className="profile-dropdown">
+      <div className="profile-dropdown-heading">
+        Account information
+      </div>
+
+      <div className="profile-detail">
+        <small>Username</small>
+        <strong>{user.username}</strong>
+      </div>
+
+      <div className="profile-detail">
+        <small>Email</small>
+        <strong>{user.email || "Not available"}</strong>
+      </div>
+
+      <button
+        className="profile-logout"
+        onClick={logout}
+        type="button"
+      >
+        ↪ Sign out
+      </button>
+    </div>
+  )}
+</div>
+
+
+      <div className="sidebar-nav-label">WORKSPACE</div>
+
+      <div className="sidebar-nav-item active">
+        <span>▣</span>
+        Messages
+      </div>
+
+      <div className="sidebar-nav-item">
+        <span>♧</span>
+        Communities
+      </div>
+
+      <div className="sidebar-bottom">
+        <div className="sidebar-help">
+          <span>✦</span>
+          <div>
+            <strong>Stay connected</strong>
+            <small>Your conversations matter.</small>
+          </div>
+        </div>
+
+        <button className="logout-button" onClick={logout}>
+          <span>↪</span>
+          Sign out
+        </button>
+      </div>
+    </aside>
+
+    {/* CONVERSATION LIST */}
+    <section className="conversation-sidebar">
+      <ChatList
+        users={users}
+        groups={groups}
+        selectUser={setSelected}
+        selectGroup={setSelected}
+        selected={selected}
+        currentUser={user.id}
+      />
+
+      {/* CREATE GROUP */}
+      <details className="create-group-details">
+        <summary>
+          <span>＋</span>
+          Create a new group
+        </summary>
+
+        <form className="create-group-form" onSubmit={createGroup}>
+          <label htmlFor="group-name">Group name</label>
           <input
+            id="group-name"
             type="text"
-            placeholder="Group name"
+            placeholder="Enter group name"
             value={groupName}
             onChange={e => setGroupName(e.target.value)}
           />
 
-          <p>Select members:</p>
+          <p>Select group members</p>
 
-          {users
-            .filter(u => String(u._id) !== String(user.id))
-            .map(u => (
-              <label key={u._id} style={{ display: "block" }}>
-                <input
-                  type="checkbox"
-                  checked={memberIds.includes(u._id)}
-                  onChange={() => toggleMember(u._id)}
-                />
-                {u.username}
-              </label>
-            ))}
+          <div className="member-selection">
+            {users
+              .filter(u => String(u._id) !== String(user.id))
+              .map(u => (
+                <label key={u._id} className="member-option">
+                  <input
+                    type="checkbox"
+                    checked={memberIds.includes(u._id)}
+                    onChange={() => toggleMember(u._id)}
+                  />
+                  <span>{u.username}</span>
+                </label>
+              ))}
+          </div>
 
-          <button type="submit">Create Group</button>
+          <button type="submit" className="create-group-button">
+            Create group
+          </button>
         </form>
-      </div>
+      </details>
+    </section>
 
-      <div className="chat-area">
-        <h2>
-          {selected
-            ? selected.type === "group"
-              ? `👥 ${selected.name}`
-              : selected.username
-            : "Select a user or group"}
-        </h2>
+    {/* MAIN CHAT WINDOW */}
+    <main className="conversation-main">
+      {selected ? (
+        <>
+          <header className="conversation-header">
+            <div className="header-contact">
+              <div className={`header-avatar ${
+                selected.type === "group" ? "group-avatar" : ""
+              }`}>
+                {selected.type === "group"
+                  ? "♧"
+                  : selected.username.charAt(0).toUpperCase()}
+              </div>
 
-        <div className="messages">
-          {messages.map((msg, index) => (
-            <Message
-              key={msg._id || index}
-              message={msg}
-              userId={user.id}
-            />
-          ))}
-        </div>
+              <div>
+                <h2>
+                  {selected.type === "group"
+                    ? selected.name
+                    : selected.username}
+                </h2>
 
-        {selected && (
-          <form className="message-form" onSubmit={sendMessage}>
+                <p>
+                  {selected.type === "group"
+                    ? "Group conversation"
+                    : selected.isOnline
+                      ? "Online now"
+                      : "Offline"}
+                </p>
+              </div>
+            </div>
+
+            <div className="header-actions">
+              <span className="header-status">
+                <span className="presence-dot online" />
+                Connected
+              </span>
+            </div>
+          </header>
+
+          <div className="conversation-messages">
+            <div className="message-date-divider">
+              <span>YOUR CONVERSATION</span>
+            </div>
+
+            {messages.length === 0 ? (
+              <div className="empty-chat">
+                <div className="empty-chat-icon">✉</div>
+                <h3>Start a conversation</h3>
+                <p>
+                  Send your first message and start connecting.
+                </p>
+              </div>
+            ) : (
+              messages.map((msg, index) => (
+                <Message
+                  key={msg._id || index}
+                  message={msg}
+                  userId={user.id}
+                />
+              ))
+            )}
+          </div>
+          
+          {typingUsers.length > 0 && (
+  <div className="typing-indicator">
+    <span className="typing-dots">
+      <i></i>
+      <i></i>
+      <i></i>
+    </span>
+
+    <span>
+      {typingUsers.length === 1
+        ? `${typingUsers[0].username} is typing...`
+        : `${typingUsers.map(u => u.username).join(", ")} are typing...`}
+    </span>
+  </div>
+)}
+          <form className="modern-message-form" onSubmit={sendMessage}>
             <input
               type="text"
-              placeholder="Enter message..."
+              placeholder="Write your message here..."
               value={text}
-              onChange={e => setText(e.target.value)}
+              onChange={e => handleTyping(e.target.value)}
+              aria-label="Message"
             />
-            <button type="submit">Send</button>
+
+            <button
+              type="submit"
+              disabled={!text.trim()}
+              aria-label="Send message"
+            >
+              <span>➤</span>
+            </button>
           </form>
-        )}
-      </div>
-    </div>
-  );
+
+          <div className="composer-footer">
+            Messages are delivered in real time.
+          </div>
+        </>
+      ) : (
+        <div className="welcome-screen">
+          <div className="welcome-illustration">
+            <span>✉</span>
+          </div>
+
+          <span className="welcome-eyebrow">WELCOME TO CHATBOX</span>
+          <h1>Your conversations start here.</h1>
+          <p>
+            Choose a person or group from your conversations
+            to start messaging.
+          </p>
+
+          <div className="welcome-features">
+            <span>✦ Private chats</span>
+            <span>♧ Group conversations</span>
+            <span>◉ Real-time messaging</span>
+          </div>
+        </div>
+      )}
+    </main>
+  </div>
+);
+
 }
 
 export default Chat;

@@ -38,6 +38,84 @@ function socketHandler(io) {
         socket.emit("errorMessage",error.message);
       }
     });
+
+    // TYPING INDICATOR
+    socket.on("typing", async (data) => {
+      try {
+        const { chatType, receiverId, roomId, username } = data;
+
+        if (chatType === "private") {
+          if (!receiverId) return;
+
+          const receiver = await User.findById(receiverId);
+          if (!receiver) return;
+
+          socket.to(receiverId.toString()).emit("userTyping", {
+            userId,
+            username,
+            chatType: "private"
+          });
+        }
+
+        else if (chatType === "group") {
+          if (!roomId) return;
+
+          const group = await Group.findOne({
+            _id: roomId,
+            members: userId
+          });
+
+          if (!group) return;
+
+          socket.to(group._id.toString()).emit("userTyping", {
+            userId,
+            username,
+            chatType: "group",
+            roomId: group._id.toString()
+          });
+        }
+
+      } catch (error) {
+        console.log("Typing Error:", error.message);
+      }
+    });
+
+    // STOP TYPING INDICATOR
+    socket.on("stopTyping", async (data) => {
+      try {
+        const { chatType, receiverId, roomId } = data;
+
+        if (chatType === "private") {
+          if (!receiverId) return;
+
+          socket.to(receiverId.toString()).emit("userStoppedTyping", {
+            userId,
+            chatType: "private"
+          });
+        }
+
+        else if (chatType === "group") {
+          if (!roomId) return;
+
+          const group = await Group.findOne({
+            _id: roomId,
+            members: userId
+          });
+
+          if (!group) return;
+
+          socket.to(group._id.toString()).emit("userStoppedTyping", {
+            userId,
+            chatType: "group",
+            roomId: group._id.toString()
+          });
+        }
+
+      } catch (error) {
+        console.log("Stop Typing Error:", error.message);
+      }
+    });
+
     // SEND MESSAGE
     socket.on("sendMessage", async (data) => {
       try {
