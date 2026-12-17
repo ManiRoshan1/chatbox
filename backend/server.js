@@ -15,13 +15,17 @@ const User=require("./models/User");
 const Message=require("./models/Message");
 const Group=require("./models/Group");
 const socketHandler=require("./socket/socketHandler");
-const app=express();
-const server=http.createServer(app);
+const app = express();
+const server = http.createServer(app);
+
+const allowedOrigins = [
+  "http://localhost:3000",
+  "https://chatbox-frontend-self.vercel.app",
+  "https://chatbox-frontend-git-ui-redesign-mani-roshan.vercel.app"
+];
+
 app.use(cors({
-  origin: [
-    "http://localhost:3000",
-    "https://chatbox-frontend-self.vercel.app"
-  ]
+  origin: allowedOrigins
 }));
 app.use(express.json());
 // Home
@@ -162,12 +166,10 @@ app.get("/api/messages/group/:roomId",auth,async(req,res)=>{
   }
 });
 // Socket.io Setup
-const io=new Server(server,{
-  cors:{
-    origin:[
-      "http://localhost:3000",
-      "https://chatbox-frontend-self.vercel.app"
-    ]
+// Socket.io Setup
+const io = new Server(server, {
+  cors: {
+    origin: allowedOrigins
   }
 });
 // Socket Login
