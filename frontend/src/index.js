@@ -1,8 +1,23 @@
+
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { GoogleOAuthProvider } from "@react-oauth/google";
 import App from "./App";
 import "./index.css";
+
+console.log(
+  "Google Client ID loaded:",
+  Boolean(process.env.REACT_APP_GOOGLE_CLIENT_ID)
+);
+
 const root = ReactDOM.createRoot(
   document.getElementById("root")
 );
-root.render(<App />);
+
+root.render(
+  <React.StrictMode>
+    <GoogleOAuthProvider clientId={process.env.REACT_APP_GOOGLE_CLIENT_ID}>
+      <App />
+    </GoogleOAuthProvider>
+  </React.StrictMode>
+);

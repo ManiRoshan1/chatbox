@@ -9,6 +9,7 @@ function Register({ setPage }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Handles new user registration
   async function handleRegister(e) {
     e.preventDefault();
 
@@ -16,6 +17,7 @@ function Register({ setPage }) {
     setLoading(true);
 
     try {
+      // Sends the user's details to the deployed backend
       await axios.post(
         "https://chatbox-b45m.onrender.com/api/auth/register",
         { username, email, password }

@@ -1,6 +1,7 @@
 
 import React, { useState } from "react";
 import axios from "axios";
+import { GoogleLogin } from "@react-oauth/google";
 
 function Login({ setPage, login }) {
   const [email, setEmail] = useState("");
@@ -8,6 +9,7 @@ function Login({ setPage, login }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Handles normal email and password login
   async function handleLogin(e) {
     e.preventDefault();
 
@@ -15,6 +17,7 @@ function Login({ setPage, login }) {
     setLoading(true);
 
     try {
+      // Sends login details to the deployed backend
       const res = await axios.post(
         "https://chatbox-b45m.onrender.com/api/auth/login",
         { email, password }
@@ -27,6 +30,23 @@ function Login({ setPage, login }) {
       alert(error.response?.data?.message || "Login Failed");
     } finally {
       setLoading(false);
+    }
+  }
+
+  // Handles login using a Google account
+  async function handleGoogleLogin(response) {
+    try {
+      // Sends Google's login credential to our backend
+      const res = await axios.post(
+        "https://chatbox-b45m.onrender.com/api/auth/google",
+        { credential: response.credential }
+      );
+
+      alert("Google Login Successful");
+      login(res.data);
+    } catch (error) {
+      console.log("Google Login Error:", error.response?.data || error.message);
+      alert(error.response?.data?.message || "Google Login Failed");
     }
   }
 
@@ -109,6 +129,25 @@ function Login({ setPage, login }) {
                   {showPassword ? "Hide" : "Show"}
                 </button>
               </div>
+
+              {/* Takes the user to the password recovery page */}
+              <button
+                type="button"
+                onClick={() => setPage("forgot")}
+                style={{
+                  display: "block",
+                  marginTop: "12px",
+                  marginLeft: "auto",
+                  padding: "5px 0",
+                  border: "none",
+                  background: "transparent",
+                  color: "#087f70",
+                  cursor: "pointer",
+                  fontSize: "13px"
+                }}
+              >
+                Forgot Password?
+              </button>
             </div>
 
             <button
@@ -120,6 +159,17 @@ function Login({ setPage, login }) {
               {!loading && <span>→</span>}
             </button>
           </form>
+
+          {/* Displays the Google sign-in option */}
+          <div style={{ display: "flex", justifyContent: "center", marginTop: "20px" }}>
+            <GoogleLogin
+              onSuccess={handleGoogleLogin}
+              onError={() => alert("Google Login Failed")}
+              text="signin_with"
+              shape="rectangular"
+              theme="outline"
+            />
+          </div>
 
           <div className="auth-divider">
             <span></span>
