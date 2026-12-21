@@ -14,7 +14,7 @@ function ForgotPassword({ setPage }) {
     setLoading(true);
 
     try {
-      // Sends the registered email to the deployed backend
+      // Sends the registered email to deployed backend
       const res = await axios.post(
         "https://chatbox-b45m.onrender.com/api/auth/forgot-password",
         { email }
@@ -22,9 +22,11 @@ function ForgotPassword({ setPage }) {
 
       alert(res.data.message);
       setPage("login");
+
     } catch (error) {
       console.log(error);
       alert(error.response?.data?.message || "Unable to send reset email");
+
     } finally {
       setLoading(false);
     }

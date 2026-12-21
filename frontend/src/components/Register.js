@@ -14,10 +14,16 @@ function Register({ setPage }) {
     e.preventDefault();
 
     if (loading) return;
+
+    if (password.length < 8) {
+      alert("Password must contain at least 8 characters");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      // Sends the user's details to the deployed backend
+      // Sends registration details to deployed backend
       await axios.post(
         "https://chatbox-b45m.onrender.com/api/auth/register",
         { username, email, password }
@@ -25,9 +31,11 @@ function Register({ setPage }) {
 
       alert("Registration Successful");
       setPage("login");
+
     } catch (error) {
       console.log(error);
       alert(error.response?.data?.message || "Registration Failed");
+
     } finally {
       setLoading(false);
     }
@@ -113,7 +121,7 @@ function Register({ setPage }) {
                 <input
                   id="register-password"
                   type={showPassword ? "text" : "password"}
-                  placeholder="Create a password"
+                  placeholder="Create a password (minimum 8 characters)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
