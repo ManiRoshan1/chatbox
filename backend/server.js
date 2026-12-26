@@ -194,9 +194,9 @@ app.post("/api/auth/forgot-password",async(req,res)=>{
       return res.json({message:responseMessage});
     }
 
-    // Check Resend API key and frontend URL
-    if(!process.env.RESEND_API_KEY||!process.env.CLIENT_URL){
-      console.log("Resend API key or CLIENT_URL is missing");
+    // Check Brevo API key and frontend URL
+    if(!process.env.BREVO_API_KEY||!process.env.CLIENT_URL){
+      console.log("Brevo API key or CLIENT_URL is missing");
       return res.status(500).json({message:"Password reset is not configured"});
     }
 
@@ -217,18 +217,24 @@ app.post("/api/auth/forgot-password",async(req,res)=>{
     const resetLink=`${process.env.CLIENT_URL}/?token=${resetToken}`;
 
     try{
-      // Send reset email using Resend API
-      const emailResponse=await fetch("https://api.resend.com/emails",{
+      // Send reset email using Brevo HTTP API
+      const emailResponse=await fetch("https://api.brevo.com/v3/smtp/email",{
         method:"POST",
         headers:{
-          "Authorization":`Bearer ${process.env.RESEND_API_KEY}`,
-          "Content-Type":"application/json"
+          "api-key":process.env.BREVO_API_KEY,
+          "Content-Type":"application/json",
+          "accept":"application/json"
         },
         body:JSON.stringify({
-          from:"Chatbox <onboarding@resend.dev>",
-          to:[user.email],
+          sender:{
+            name:"Chatbox",
+            email:"karramaniroshan@gmail.com"
+          },
+          to:[{
+            email:user.email
+          }],
           subject:"Chatbox Password Reset",
-          html:`
+          htmlContent:`
             <h2>Reset Your Chatbox Password</h2>
             <p>We received a request to reset your password.</p>
             <p>Click the link below to continue.</p>
@@ -241,13 +247,13 @@ app.post("/api/auth/forgot-password",async(req,res)=>{
 
       const emailResult=await emailResponse.json();
 
-      // Check whether Resend accepted the email
+      // Check whether Brevo accepted the email
       if(!emailResponse.ok){
-        console.log("Resend Error:",emailResult);
-        throw new Error("Resend email request failed");
+        console.log("Brevo Error:",emailResult);
+        throw new Error("Brevo email request failed");
       }
 
-      console.log("Reset email sent successfully:",emailResult.id);
+      console.log("Reset email sent successfully:",emailResult.messageId);
 
     }catch(mailError){
       // Clear reset token if email sending fails
@@ -255,7 +261,7 @@ app.post("/api/auth/forgot-password",async(req,res)=>{
       user.resetPasswordExpires=undefined;
       await user.save();
 
-      console.log("Resend Error:",mailError.message);
+      console.log("Brevo Error:",mailError.message);
       return res.status(500).json({message:"Unable to send reset email"});
     }
 
