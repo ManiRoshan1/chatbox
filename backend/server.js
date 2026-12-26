@@ -1,3 +1,4 @@
+
 const express=require("express");
 const http=require("http");
 const cors=require("cors");
@@ -5,7 +6,6 @@ const dotenv=require("dotenv");
 const bcrypt=require("bcryptjs");
 const jwt=require("jsonwebtoken");
 const crypto=require("crypto");
-const nodemailer=require("nodemailer");
 const {OAuth2Client}=require("google-auth-library");
 const {Server}=require("socket.io");
 
@@ -194,15 +194,16 @@ app.post("/api/auth/forgot-password",async(req,res)=>{
       return res.json({message:responseMessage});
     }
 
-    if(!process.env.GMAIL_USER||
-       !process.env.GMAIL_APP_PASSWORD||
-       !process.env.CLIENT_URL){
-      console.log("Gmail or CLIENT_URL environment variables are missing");
+    // Check Resend API key and frontend URL
+    if(!process.env.RESEND_API_KEY||!process.env.CLIENT_URL){
+      console.log("Resend API key or CLIENT_URL is missing");
       return res.status(500).json({message:"Password reset is not configured"});
     }
 
+    // Generate secure reset token
     const resetToken=crypto.randomBytes(32).toString("hex");
 
+    // Hash the reset token before storing it
     const hashedToken=crypto
       .createHash("sha256")
       .update(resetToken)
@@ -212,35 +213,49 @@ app.post("/api/auth/forgot-password",async(req,res)=>{
     user.resetPasswordExpires=Date.now()+15*60*1000;
     await user.save();
 
-    const transporter=nodemailer.createTransport({
-      service:"gmail",
-      auth:{
-        user:process.env.GMAIL_USER,
-        pass:process.env.GMAIL_APP_PASSWORD
-      }
-    });
-
+    // Create password reset link
     const resetLink=`${process.env.CLIENT_URL}/?token=${resetToken}`;
 
     try{
-      await transporter.sendMail({
-        from:process.env.GMAIL_USER,
-        to:user.email,
-        subject:"Chatbox Password Reset",
-        html:`
-          <h2>Reset Your Chatbox Password</h2>
-          <p>We received a request to reset your password.</p>
-          <p>Click the link below to continue.</p>
-          <a href="${resetLink}">Reset Password</a>
-          <p>This link expires in 15 minutes.</p>
-          <p>If you did not request this, ignore this email.</p>
-        `
+      // Send reset email using Resend API
+      const emailResponse=await fetch("https://api.resend.com/emails",{
+        method:"POST",
+        headers:{
+          "Authorization":`Bearer ${process.env.RESEND_API_KEY}`,
+          "Content-Type":"application/json"
+        },
+        body:JSON.stringify({
+          from:"Chatbox <onboarding@resend.dev>",
+          to:[user.email],
+          subject:"Chatbox Password Reset",
+          html:`
+            <h2>Reset Your Chatbox Password</h2>
+            <p>We received a request to reset your password.</p>
+            <p>Click the link below to continue.</p>
+            <a href="${resetLink}">Reset Password</a>
+            <p>This link expires in 15 minutes.</p>
+            <p>If you did not request this, ignore this email.</p>
+          `
+        })
       });
+
+      const emailResult=await emailResponse.json();
+
+      // Check whether Resend accepted the email
+      if(!emailResponse.ok){
+        console.log("Resend Error:",emailResult);
+        throw new Error("Resend email request failed");
+      }
+
+      console.log("Reset email sent successfully:",emailResult.id);
+
     }catch(mailError){
+      // Clear reset token if email sending fails
       user.resetPasswordToken=undefined;
       user.resetPasswordExpires=undefined;
       await user.save();
-      console.log("Gmail Error:",mailError.message);
+
+      console.log("Resend Error:",mailError.message);
       return res.status(500).json({message:"Unable to send reset email"});
     }
 
